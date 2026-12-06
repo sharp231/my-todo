@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { createResponse } from 'node-mocks-http';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import type { TodoRecord } from '@/types/todo';
 
@@ -28,6 +28,7 @@ vi.mock('../lib/queries', () => ({
 import handler from '../pages/api/todos';
 
 const TEST_USER_ID = 'user_test_123';
+const TEST_ORIGIN = 'https://todo.example';
 
 const todoRecord: TodoRecord = {
   id: '9007199254740993',
@@ -69,8 +70,10 @@ function createRequest({
 
   Object.assign(request, {
     method,
-    headers:
-      payload === undefined ? {} : { 'content-type': 'application/json' },
+    headers: {
+      ...(method === 'GET' || method === 'OPTIONS' ? {} : { origin: TEST_ORIGIN }),
+      ...(payload === undefined ? {} : { 'content-type': 'application/json' }),
+    },
     query,
   });
 
@@ -81,8 +84,11 @@ function createRequest({
 describe('/api/todos contract', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.stubEnv('TODO_ALLOWED_ORIGINS', TEST_ORIGIN);
     mocks.requireAuthenticatedUserId.mockReturnValue(TEST_USER_ID);
   });
+
+  afterEach(() => vi.unstubAllEnvs());
 
   test('GET returns todos in the public JSON format', async () => {
     mocks.getTodos.mockResolvedValue([todoRecord]);

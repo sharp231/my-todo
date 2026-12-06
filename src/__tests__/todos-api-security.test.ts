@@ -2,7 +2,7 @@ import { Readable } from 'node:stream';
 
 import { createResponse } from 'node-mocks-http';
 import type { NextApiRequest } from 'next';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const {
   requireAuthenticatedUserIdMock,
@@ -34,13 +34,14 @@ vi.mock('../lib/queries', () => ({
 import handler from '../pages/api/todos';
 
 const TEST_USER_ID = 'user_test_123';
+const TEST_ORIGIN = 'https://todo.example';
 const MAX_BODY_BYTES = 16_384;
 
 type RequestOptions = {
   method?: string;
   body?: string | Buffer;
   chunks?: Buffer[];
-  headers?: Record<string, string>;
+  headers?: NextApiRequest['headers'];
   query?: Record<string, string | string[]>;
 };
 
@@ -61,6 +62,7 @@ const createRequest = ({
     method,
     headers: {
       'content-type': 'application/json',
+      origin: TEST_ORIGIN,
       ...headers,
     },
     query,
@@ -79,6 +81,7 @@ const validCreateBody = {
 describe('/api/todos request security', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.stubEnv('TODO_ALLOWED_ORIGINS', `http://localhost:3000, ${TEST_ORIGIN}`);
 
     requireAuthenticatedUserIdMock.mockReturnValue(TEST_USER_ID);
 
@@ -89,6 +92,58 @@ describe('/api/todos request security', () => {
       updated_at: new Date('2099-01-01T00:00:00.000Z'),
     });
   });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  test.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
+    '%s rejects an unlisted origin before any database operation',
+    async (method) => {
+      const request = createRequest({
+        method,
+        headers: { origin: 'https://other.example' },
+      });
+      const response = createResponse();
+
+      await handler(request, response);
+
+      expect(response._getStatusCode()).toBe(403);
+      expect(response._getJSONData()).toMatchObject({ error: { code: 'FORBIDDEN' } });
+      expect(getTodosMock).not.toHaveBeenCalled();
+      expect(addTodoMock).not.toHaveBeenCalled();
+      expect(updateTodoMock).not.toHaveBeenCalled();
+      expect(deleteTodoMock).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each([undefined, 'null', `${TEST_ORIGIN}, ${TEST_ORIGIN}`, `${TEST_ORIGIN}:8443`])(
+    'rejects a missing, opaque, ambiguous, or nonmatching Origin (%s)',
+    async (origin) => {
+      const request = createRequest({ headers: { origin } });
+      const response = createResponse();
+
+      await handler(request, response);
+
+      expect(response._getStatusCode()).toBe(403);
+      expect(addTodoMock).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each([undefined, '', `${TEST_ORIGIN}/app`, `*,${TEST_ORIGIN}`])(
+    'keeps updates unavailable when origin configuration is missing or invalid (%s)',
+    async (allowedOrigins) => {
+      vi.stubEnv('TODO_ALLOWED_ORIGINS', allowedOrigins);
+      const request = createRequest({ body: JSON.stringify(validCreateBody) });
+      const response = createResponse();
+
+      await handler(request, response);
+
+      expect(response._getStatusCode()).toBe(503);
+      expect(response._getJSONData()).toMatchObject({
+        error: { code: 'SERVICE_UNAVAILABLE' },
+      });
+      expect(addTodoMock).not.toHaveBeenCalled();
+    },
+  );
 
   test.each([
     'application/json',
@@ -180,6 +235,7 @@ describe('/api/todos request security', () => {
       headers: {
         'content-type': 'application/json',
         'content-length': String(MAX_BODY_BYTES + 1),
+        origin: TEST_ORIGIN,
       },
       query: {},
     });
