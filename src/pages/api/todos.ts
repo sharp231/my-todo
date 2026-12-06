@@ -22,7 +22,37 @@ export const config = {
   },
 };
 
-const ALLOWED_METHODS = ['GET', 'POST', 'DELETE', 'PUT', 'PATCH'];
+const TODO_WRITE_METHODS = ['POST', 'DELETE', 'PUT', 'PATCH'];
+const ALLOWED_METHODS = ['GET', ...TODO_WRITE_METHODS];
+
+const isConfiguredOrigin = (value: string): boolean => {
+  if (!URL.canParse(value)) return false;
+
+  const url = new URL(value);
+  if (url.origin !== value) return false;
+
+  return url.protocol === 'https:' || (
+    url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  );
+};
+
+const requireAllowedTodoOrigin = (origin: string | undefined): void => {
+  if (!origin || origin === 'null') {
+    throw new ApiError(ERROR_CODES.FORBIDDEN, 'Request origin is not allowed');
+  }
+
+  const allowedOrigins = process.env.TODO_ALLOWED_ORIGINS
+    ?.split(',')
+    .map((value) => value.trim());
+  if (!allowedOrigins?.every(isConfiguredOrigin)) {
+    throw new ApiError(ERROR_CODES.SERVICE_UNAVAILABLE, 'Todo updates are unavailable');
+  }
+
+  // 許可先はサーバー設定から取得し、リクエストのHostヘッダーには依存しない。
+  if (!allowedOrigins.includes(origin)) {
+    throw new ApiError(ERROR_CODES.FORBIDDEN, 'Request origin is not allowed');
+  }
+};
 
 const todoNotFound = (id: TodoId): ApiError =>
   new ApiError(ERROR_CODES.NOT_FOUND, 'Todo not found', {
@@ -157,7 +187,10 @@ export default async function handler(
       return res.status(200).json(todos);
     }
 
-    // 以下は現在の処理を維持
+    if (TODO_WRITE_METHODS.some((method) => req.method === method)) {
+      requireAllowedTodoOrigin(req.headers.origin);
+    }
+
     if (req.method === 'POST') {
       const body = await readJsonBody(req);
       const input = validateCreateTodoInput(body);

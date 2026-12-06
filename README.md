@@ -184,7 +184,12 @@ DATABASE_URL="postgresql://USER:PASSWORD@NEON_POOLER_HOST/DBNAME?sslmode=verify-
 # Clerk
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="pk_test_example"
 CLERK_SECRET_KEY="sk_test_example"
+
+# Todo更新を許可するオリジン
+TODO_ALLOWED_ORIGINS="http://localhost:3000"
 ```
+
+`TODO_ALLOWED_ORIGINS` はブラウザーでアプリを開くオリジンをカンマ区切りで指定します。URLのパスや末尾の `/` は含めません。VercelではPreviewとProductionで個別に設定し、Previewは検証に使うアプリURLのオリジン、Productionは `https://my-todo-9h6e.vercel.app` を設定してください。HTTPはローカルのループバックアドレスに限り指定できます。
 
 #### テスト用環境変数
 
@@ -317,6 +322,8 @@ GitHub Actionsでは、主に次の項目を確認します。
 | `PATCH`  | Todo部分更新 | `{ "id": "1", "completed": true }`                                                               |
 
 `POST` / `PUT` / `PATCH` では、`Content-Type: application/json` を指定してください。
+
+`POST` / `PUT` / `PATCH` / `DELETE` は、認証後に `Origin` を検証します。許可されていない送信元や `Origin` がない更新には `403 FORBIDDEN` を返します。許可リストが未設定または不正な場合、有効な送信元を確認できないため更新を停止し、`503 SERVICE_UNAVAILABLE` を返します。
 
 | Method   | HTTP Status | 主なレスポンス                                    |
 | -------- | ----------- | ------------------------------------------------- |

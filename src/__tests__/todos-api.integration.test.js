@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream';
 
 import { createResponse, createRequest } from 'node-mocks-http';
-import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const { requireAuthenticatedUserIdMock } = vi.hoisted(() => ({
     requireAuthenticatedUserIdMock: vi.fn(),
@@ -16,6 +16,8 @@ import { addTodo, getTodos } from '../lib/queries';
 import handler from '../pages/api/todos';
 import { title } from 'node:process';
 
+const TEST_ORIGIN = 'https://todo.example';
+
 const createJsonRequest = (method, body) => {
     const request = Readable.from([
         JSON.stringify(body),
@@ -24,6 +26,7 @@ const createJsonRequest = (method, body) => {
     request.method = method;
     request.headers = {
         'content-type': 'application/json',
+        origin: TEST_ORIGIN,
     };
     request.query = {};
 
@@ -56,12 +59,15 @@ const OTHER_USER_ID = 'user_test_456';
 describe('/api/todos database integration', () => {
     beforeEach(async () => {
         vi.clearAllMocks();
+        vi.stubEnv('TODO_ALLOWED_ORIGINS', TEST_ORIGIN);
         requireAuthenticatedUserIdMock.mockReturnValue(TEST_USER_ID);
 
         await pool.query(
             'TRUNCATE TABLE public.todos RESTART IDENTITY',
         );
     });
+
+    afterEach(() => vi.unstubAllEnvs());
 
     afterAll(async () => {
         await pool.end();
