@@ -67,9 +67,13 @@ GitHubの`Settings` → `Environments`で、
 次を確認する。
 
 - Database: `tododb`
-- 接続先: Neon mainのPooler host
+- 接続先: Neon `MyTodo`の`main`ブランチの直接接続ホスト（`-pooler`なし）
+- ロール: `tododb_owner`
 - `sslmode=verify-full`
 - 接続URLをIssue、PR、ログへ貼り付けない
+
+マイグレーションはセッション単位のアドバイザリロックを使用するため、NeonのConnect画面でConnection poolingをオフにして発行した接続URLを使用する。
+Vercel Productionのアプリ用`DATABASE_URL`には、`todo_app`のプール接続URLを設定する。
 
 ## Production適用
 
