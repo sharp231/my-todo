@@ -112,16 +112,6 @@ const TodoApp = () => {
 					dueDate: newTodo.date,
 				},
 			]);
-
-			// 成功したらリストに追加（ここでも変換）
-			setTodos((prev) => [
-				...prev,
-				{
-					...newTodo,
-					text: newTodo.title,
-					dueDate: newTodo.date,
-				},
-			]);
 		} catch (error) {
 			if (!isMountedRef.current) {
 				return;
