@@ -106,6 +106,7 @@ const TodoList = ({ todos, onToggle, onDelete, onEdit, isOverdue }) => {
                   {/* 右側：編集・削除ボタン */}
                   <div className="flex items-center space-x-2">
                     <motion.button
+                      aria-label="タスクを編集"
                       onClick={() => onEdit(todo)}
                       className="p-2 text-gray-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-all duration-200"
                       whileHover={{ scale: 1.1 }}
