@@ -1,92 +1,80 @@
-# Task Manager（Next.js / API Routes / Neon）
+# Task Manager
 
-現場で求められる**保守性・例外系・テスト・自動化**の観点を自走して再現できるよう、UI/UX から自動化までを一連の工程として扱い、**「動く」だけでなく「壊れにくい／変えやすい」コードベース**を目指しています。チーム開発を想定した構成と品質担保の仕組みづくりを重視しています。
+Next.jsとPostgreSQLを使用した、ユーザー認証付きのタスク管理アプリケーションです。
+
+タスクの作成・編集・削除・進捗管理に加え、期限や優先度の設定、
+ダッシュボードによるタスク状況の可視化に対応しています。
+
+チーム開発や継続的な機能拡張を想定し、
+**保守性・データ整合性・セキュリティ・テストの自動化**を重視して設計しています。
+
+[アプリケーションを開く](https://my-todo-9h6e.vercel.app/)
 
 ---
 
 ## 主な機能
 
-### ユーザー機能
-
 - **ユーザー認証**: Clerkを使用したログインとセッション管理
-- **ユーザー別データ管理**: ログインユーザーごとにTodoを分離
-- **ダッシュボード**: タスクの統計（総数、完了、未完了、期限切れ）をリアルタイムで可視化
 - **タスク管理**: 作成、編集、削除、期限設定、優先度設定
-- **ステータス管理**: ワンクリックでの完了/未完了切り替え
-- **リッチな UI**: Framer Motion によるマイクロインタラクション、モーダル編集
+- **期限・優先度管理**：タスクごとの期限と優先度の設定
+- **進捗管理**：完了・未完了のワンクリック切り替え
+- **ダッシュボード**: タスクの統計（総数、完了、未完了、期限切れ）をリアルタイムで可視化
+- **ユーザー別データ管理**: ログインユーザーごとにTodoを分離
 
 ### 技術的特徴
 
-- **認証・データ分離**: ClerkのユーザーIDをDBクエリへ渡し、他ユーザーのTodoを取得・更新しない
-- **RESTful API**: PUT（完全置換）と PATCH（部分更新）を区別
-- **堅牢なバリデーション**: API入口で入力値を検証し、DB処理前に不正データ拒否
-- **統一エラーレスポンス**: `{ error: { code, message, details } }`形式でAPIエラーを返却
-- **データ永続化**: Neon PostgreSQL によるデータ管理
-- **Migration管理**: `node-pg-migrate`によるスキーマ変更の一元管理
-- **テストDB分離**: `DATABASE_URL`と`TEST_DATABASE_URL`を分離し、同一DBへの誤接続を防止
-- **TypeScript基盤**: `tsconfig.json`と`typecheck`を導入し、DB・認証・ドメイン境界から段階的に型付け
-- **品質保証**: Vitest、DB統合テスト、ESLint、TypeScript、GitHub Actionsによる検証
-- **開発環境**: Docker / Docker Compose による開発環境構築
+- **認証・認可**：Clerkによる認証とユーザー単位のデータアクセス制御
+- **API設計**：HTTPメソッドごとの入力検証、Origin検証、エラーレスポンスの統一
+- **データベース管理**：マイグレーションによるスキーマ管理とDB制約によるデータ整合性の確保
+- **型安全性**：既存のJavaScriptを維持しながら、TypeScriptを段階的に導入
+- **テスト**：単体テストと専用PostgreSQLを使用したDB統合テスト
+- **CI**：GitHub Actionsによる静的解析、型チェック、テスト、ビルドの自動化
 
 ---
 
 ## 技術スタック
 
-| 領域           | 技術                                          |
-| -------------- | --------------------------------------------- |
-| フロントエンド | Next.js / React / TailwindCSS                 |
-| バックエンド   | Next.js API Routes（REST API）                |
-| 言語           | JavaScript/ TypeScript                        |
-| 認証           | Clerk                                         |
-| データベース   | Neon PostgreSQL                               |
-| Migration      | node-pg-migrate                               |
-| テスト         | Vitest /Testing Library/ PostgreSQL統合テスト |
-| 静的解析       | ESLint /TypeScript                            |
-| DevOps         | Docker / Docker Compose /Github Actions       |
-| デプロイ       | Vercel                                        |
-| パッケージ管理 | Yarn                                          |
+| 領域             | 技術                                  |
+| ---------------- | ------------------------------------- |
+| フロントエンド   | Next.js（Pages Router）/ React        |
+| スタイリング     | Tailwind CSS / Framer Motion          |
+| バックエンド     | Next.js API Routes                    |
+| 言語             | JavaScript / TypeScript               |
+| 認証             | Clerk                                 |
+| データベース     | Neon PostgreSQL                       |
+| マイグレーション | node-pg-migrate                       |
+| テスト           | Vitest / Testing Library / PostgreSQL |
+| 静的解析         | ESLint / TypeScript                   |
+| 開発環境         | Docker / Docker Compose               |
+| CI               | GitHub Actions                        |
+| デプロイ         | Vercel                                |
+| パッケージ管理   | Yarn                                  |
 
 ---
 
 ## アーキテクチャ
 
-```bash
-/
-├── .github/
-│   └── workflows/                    # CI、セキュリティ、Production migration
-├── components/                       # UIコンポーネント
-├── docs/
-│   └── database-migrations.md        # Production migration手順・復旧手順
-├── migrations/                       # PostgreSQL migrationの正本
-│   ├── 0001_adopt-or-create-todos.cjs
-│   ├── 0002_add-todo-user-id.cjs
-│   └── 0003_require-todo-user-id.cjs
-├── scripts/
-│   ├── db-utils.js                   # DB接続先の検証・安全確認
-│   ├── setup-test-db.js              # テストDBのmigration
-│   ├── cleanup-test-db.js            # テストデータのクリーンアップ
-│   └── verify-production-db.js       # Production schema検証
-├── src/
-│   ├── __tests__/                    # 単体テスト・DB統合テスト
-│   ├── lib/
-│   │   ├── auth.ts                   # Clerk認証境界
-│   │   ├── db.ts                     # PostgreSQL接続
-│   │   └── queries.ts                # Todoクエリ
-│   ├── pages/                        # Next.js Pages Router
-│   │   └── api/
-│   │       ├── health/
-│   │       │   └── db.js             # DBヘルスチェックAPI
-│   │       └── todos.js              # Todo API
-│   ├── styles/                       # グローバルスタイル
-│   ├── types/
-│   │   └── todo.ts                   # Todoドメイン型
-│   ├── utils/                        # validation / errorHandler
-│   └── proxy.ts                      # Clerk middleware
-├── Dockerfile
-├── docker-compose.yml
-├── tsconfig.json
-├── vite.config.js
-└── vite.db.config.js
+UI、API、認証、データアクセス、入力検証の責務を分離し、
+機能変更やテストの影響範囲を限定できる構成にしています。
+
+### ディレクトリ構成
+
+```text
+.
+├── .github/workflows/  # CI・セキュリティ・本番DBマイグレーション
+├── components/         # UIコンポーネント
+├── docs/               # 技術仕様・運用手順
+├── migrations/         # DBスキーマ変更の管理
+├── scripts/            # DB管理・検証スクリプト
+└── src/
+    ├── __tests__/      # 単体テスト・DB統合テスト
+    ├── lib/            # 認証・DB接続・データアクセス
+    ├── pages/          # ページ・API Routes
+    │   └── api/        # APIエンドポイント
+    ├── styles/         # グローバルスタイル
+    ├── types/          # ドメイン型定義
+    ├── utils/          # 入力検証・エラー処理
+    └── proxy.ts        # Clerkミドルウェア
 ```
 
 ## 設計上の課題と取り組み
