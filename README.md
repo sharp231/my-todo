@@ -89,63 +89,61 @@
 └── vite.db.config.js
 ```
 
-## 設計の意図（課題 → 解決策 → 成果）
-
-設計の意図（課題解決のアプローチ）
+## 設計上の課題と取り組み
 
 1. 責務の分離とモジュール化
-   **課題**: API Routes にロジックを書きすぎると、可読性が下がりテストが困難になる。
+   API Routes にロジックを書きすぎると、可読性が下がりテストが困難になる。
 
-**解決策**:
+**取り組み**:
 Controller (pages/api): リクエストの受け付けとレスポンス返却に専念。
 Service/Data Access (src/lib): DB 操作（SQL クエリ）を分離。
 Utility (src/utils): バリデーションやエラー処理を共通化。
 Authentication(`src/lib/auth.ts`)へ認証境界を分離
 Domain Types(`src/types`)へTodoの型定義を集約
 
-**成果**: API処理、DB処理、入力検証の責務が分かれ、変更やテストの対象を絞りやすくなった。
+**結果**: API処理、DB処理、入力検証の責務が分かれ、変更やテストの対象を絞りやすくなった。
 
 2. 厳格なバリデーションと安全性
-   **課題**: 不正なデータ（空文字、型違い、`null`、想定外フィールド）がDBに混入し、予期せぬエラーやデータ不整合につながる。
+   不正なデータ（空文字、型違い、`null`、想定外フィールド）がDBに混入し、予期せぬエラーやデータ不整合につながる。
 
-**解決策**:
+**取り組み**:
 バリデーションルールを`validation.js`へ集約
 APIの入り口で入力値を検証
 `POST` / `PUT` / `PATCH` / `DELETE` ごとに必要な入力を分離
 リクエスト形式の不備と入力内容の不備を`400 BAD_REQUEST`と`422 VALIDATION_ERROR`に分類
 APIエラーは`{error :{ code, message, details }}`形式に統一
 
-**成果**: 不正入力をDB処理前に拒否でき、フロントエンド・バックエンド間のAPI契約が明確になった。
+**結果**: 不正入力をDB処理前に拒否でき、フロントエンド・バックエンド間のAPI契約が明確になった。
 `PATCH`で`null`が送られた場合も`422 VALIDATION_ERROR`として扱い、DB層での想定外エラーを防止する。
 
 3. RESTful APIの適切な実装
-   **課題**: 更新処理が曖昧だと、意図しないデータの書き換えや、不完全な更新データによるエラーが発生する。
+   更新処理が曖昧だと、意図しないデータの書き換えや、不完全な更新データによるエラーが発生する。
 
-**解決策**:
+**取り組み**:
 PUT: 編集フォーム保存時に使用。全フィールドを送信し、リソースを完全置換。
 PATCH: 完了チェック時に使用。変更差分を送信し、部分更新。
 更新可能なフィールドをサーバー側で制限
 API失敗時は、フロントエンドの画面状態を元に戻す。
 
-**成果**: 操作の意図に即した更新処理になり、API失敗時に画面だけが成功状態になる問題を防止できる。
+**結果**: 操作の意図に即した更新処理になり、API失敗時に画面だけが成功状態になる問題を防止できる。
 
 4. 認証とユーザー別データの分離
-   **課題**: Todoをユーザー単位で制限しない場合、他ユーザーのデータを取得・更新できる可能性がある
+   Todoをユーザー単位で制限しない場合、他ユーザーのデータを取得・更新できる可能性がある
 
-**解決策**:
+**取り組み**:
 Clerkで認証済みユーザーのIDを取得
 `/api/todos`の全メソッドで認証を必須化
 Todoテーブルへ`user_id`を追加
 `user_id`を必須にするDB制約をmigrationで追加
 Todoの取得、作成、更新、削除の全クエリで`user_id`を条件に含める
 
-**成果**: Todoがログインユーザー単位で分離され、他ユーザーのTodoを操作できない構成になった。
+**結果**: Todoがログインユーザー単位で分離され、他ユーザーのTodoを操作できない構成になった。
 
 5. TypeScriptの段階的導入
 
-**課題**: JavaScriptだけでは、DBレコードやドメインデータの型の不整合を実行時まで検出できない。
+JavaScriptだけでは、DBレコードやドメインデータの型の不整合を実行時まで検出できない。
 
-**解決策**:
+**取り組み**:
 
 - `tsconfig.json`を追加
 - `yarn typecheck`を追加
@@ -154,7 +152,7 @@ Todoの取得、作成、更新、削除の全クエリで`user_id`を条件に�
 - DB接続、クエリ、認証境界をTypeScript化
 - `allowJs`を使用し、既存のJavaScriptを維持しながら段階的に移行
 
-**成果**: アプリ全体を一度に変更せず、重要な境界から型安全性を高められる構成になった。
+**結果**: アプリ全体を一度に変更せず、重要な境界から型安全性を高められる構成になった。
 
 ---
 
@@ -313,11 +311,11 @@ GitHub Actionsでは、主に次の項目を確認します。
 すべてのメソッドでClerkによる認証が必要です。
 認証済みユーザーの`user_id`をDBクエリの条件に含めるため、取得・更新・削除できるのはログインユーザー自身のTodoだけです。
 
-| Method   | 用途         | 主な入力                                                                                       |
-| -------- | ------------ | ---------------------------------------------------------------------------------------------- |
-| `GET`    | Todo一覧取得 | なし                                                                                           |
-| `POST`   | Todo新規作成 | `{ "title": "Task", "date": "2025-01-01", "priority": "high", "completed": false }`            |
-| `DELETE` | Todo削除     | `?id=1`                                                                                        |
+| Method   | 用途         | 主な入力                                                                                         |
+| -------- | ------------ | ------------------------------------------------------------------------------------------------ |
+| `GET`    | Todo一覧取得 | なし                                                                                             |
+| `POST`   | Todo新規作成 | `{ "title": "Task", "date": "2025-01-01", "priority": "high", "completed": false }`              |
+| `DELETE` | Todo削除     | `?id=1`                                                                                          |
 | `PUT`    | Todo完全置換 | `{ "id": "1", "title": "Edit", "date": "2025-01-01", "priority": "medium", "completed": false }` |
 | `PATCH`  | Todo部分更新 | `{ "id": "1", "completed": true }`                                                               |
 
@@ -342,12 +340,12 @@ Todo APIでは、リクエスト入力をDB処理の前に検証します。
 | `POST`                         | `title`, `date`, `priority` を必須として検証し、`completed` は未指定時 `false` として扱う |
 | `PUT`                          | 完全置換として `id`, `title`, `date`, `priority`, `completed` をすべて必須にする          |
 | `PATCH`                        | 部分更新として `id` と1つ以上の更新対象フィールドを必須にする                             |
-| `DELETE`                       | query parameter の `id` を正の10進整数を表す文字列として検証する                                          |
+| `DELETE`                       | query parameter の `id` を正の10進整数を表す文字列として検証する                          |
 | 想定外フィールド               | `400 BAD_REQUEST` として拒否する                                                          |
 | 型違い・空文字・不正値・`null` | `422 VALIDATION_ERROR` として拒否する                                                     |
 
 `PUT` はリソース全体の完全置換、`PATCH` は一部フィールドのみの部分更新として扱います。  
- フロントエンドでは、完了状態の切り替えに `PATCH` を使用しています。
+フロントエンドでは、完了状態の切り替えに `PATCH` を使用しています。
 
 `POST` / `PUT` / `PATCH`で、リクエスト本文が空、JSON形式が不正、または`Content-Type`が不正な場合は、`400 BAD_REQUEST`を返します。
 
@@ -366,10 +364,10 @@ DBに対して`SELECT 1 AS health`のみを実行し、Todoデータの作成・
 
 ```json
 {
-  "status": "ok",
-  "checks": {
-    "database": "ok"
-  }
+	"status": "ok",
+	"checks": {
+		"database": "ok"
+	}
 }
 ```
 
@@ -380,10 +378,10 @@ DBが利用できない場合は、内部の接続情報、SQL、スタックト
 
 ```json
 {
-  "error": {
-    "code": "SERVICE_UNAVAILABLE",
-    "message": "Database unavailable"
-  }
+	"error": {
+		"code": "SERVICE_UNAVAILABLE",
+		"message": "Database unavailable"
+	}
 }
 ```
 
@@ -393,10 +391,10 @@ DBが利用できない場合は、内部の接続情報、SQL、スタックト
 
 ```json
 {
-  "error": {
-    "code": "METHOD_NOT_ALLOWED",
-    "message": "Method POST Not Allowed"
-  }
+	"error": {
+		"code": "METHOD_NOT_ALLOWED",
+		"message": "Method POST Not Allowed"
+	}
 }
 ```
 
@@ -406,13 +404,13 @@ APIエラーは以下の形式で統一しています。
 
 ```json
 {
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "title is required",
-    "details": {
-      "field": "title"
-    }
-  }
+	"error": {
+		"code": "VALIDATION_ERROR",
+		"message": "title is required",
+		"details": {
+			"field": "title"
+		}
+	}
 }
 ```
 
@@ -420,17 +418,17 @@ APIエラーは以下の形式で統一しています。
 
 ### 主なエラーコード
 
-| HTTP Status | code | 用途 |
-| --- | --- | --- |
-| 400 | `BAD_REQUEST` | JSON形式不正、Content-Type不備、想定外フィールド |
-| 401 | `UNAUTHORIZED` | Clerkの認証情報がない場合 |
-| 404 | `NOT_FOUND` | 対象Todoが存在しない、またはログインユーザーが所有していない場合 |
-| 405 | `METHOD_NOT_ALLOWED` | 許可されていないHTTPメソッド |
-| 409 | `CONFLICT` | PostgreSQLの一意制約違反（`23505`） |
-| 413 | `PAYLOAD_TOO_LARGE` | POST・PUT・PATCHのJSON本文が16,384 bytesを超える場合 |
-| 422 | `VALIDATION_ERROR` | 入力値の型・内容が不正な場合 |
-| 500 | `INTERNAL_ERROR` | 想定外のサーバーエラー |
-| 503 | `SERVICE_UNAVAILABLE` | DBへ接続できない場合 |
+| HTTP Status | code                  | 用途                                                             |
+| ----------- | --------------------- | ---------------------------------------------------------------- |
+| 400         | `BAD_REQUEST`         | JSON形式不正、Content-Type不備、想定外フィールド                 |
+| 401         | `UNAUTHORIZED`        | Clerkの認証情報がない場合                                        |
+| 404         | `NOT_FOUND`           | 対象Todoが存在しない、またはログインユーザーが所有していない場合 |
+| 405         | `METHOD_NOT_ALLOWED`  | 許可されていないHTTPメソッド                                     |
+| 409         | `CONFLICT`            | PostgreSQLの一意制約違反（`23505`）                              |
+| 413         | `PAYLOAD_TOO_LARGE`   | POST・PUT・PATCHのJSON本文が16,384 bytesを超える場合             |
+| 422         | `VALIDATION_ERROR`    | 入力値の型・内容が不正な場合                                     |
+| 500         | `INTERNAL_ERROR`      | 想定外のサーバーエラー                                           |
+| 503         | `SERVICE_UNAVAILABLE` | DBへ接続できない場合                                             |
 
 ---
 
@@ -445,8 +443,11 @@ APIエラーは以下の形式で統一しています。
 - 接続URLや秘密鍵をリポジトリ、Issue、PR、ログへ記載しない
 
 ---
+
 x
+
 ## 今後の拡張予定
+
 - UI状態・操作フィードバック
   UIテスト
 - 過剰アクセス対策
