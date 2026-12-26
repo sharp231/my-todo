@@ -42,7 +42,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node-version }}
-          cache: 'yarn'
+          cache: "yarn"
 
       - name: Clean up lock files
         run: rm -f package-lock.json
@@ -52,6 +52,14 @@ jobs:
 
       - name: Run type check
         run: yarn typecheck
+
+      - name: Initialize test database identity
+        env:
+          CI_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$CI_POSTGRES_CONTAINER" \
+            psql -X -v ON_ERROR_STOP=1 -U postgres -d my_todo_test \
+            < scripts/sql/init-test-database.sql
 
       - name: Run database migration tests
         run: yarn test:db
