@@ -2,7 +2,9 @@ import { Readable } from 'node:stream';
 
 import { createResponse, createRequest } from 'node-mocks-http';
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import dbUtils from '../../scripts/db-utils.js';
 
+const adminPool = dbUtils.createPool();
 const { requireAuthenticatedUserIdMock } = vi.hoisted(() => ({
     requireAuthenticatedUserIdMock: vi.fn(),
 }));
@@ -34,7 +36,7 @@ const createJsonRequest = (method, body) => {
 };
 
 const findTodo = async (userId, id) => {
-    const result = await pool.query(
+    const result = await adminPool.query(
         `
         SELECT
             id,
@@ -62,7 +64,7 @@ describe('/api/todos database integration', () => {
         vi.stubEnv('TODO_ALLOWED_ORIGINS', TEST_ORIGIN);
         requireAuthenticatedUserIdMock.mockReturnValue(TEST_USER_ID);
 
-        await pool.query(
+        await adminPool.query(
             'TRUNCATE TABLE public.todos RESTART IDENTITY',
         );
     });
@@ -70,7 +72,7 @@ describe('/api/todos database integration', () => {
     afterEach(() => vi.unstubAllEnvs());
 
     afterAll(async () => {
-        await pool.end();
+        await Promise.all([pool.end(), adminPool.end()]);
     });
 
     test('POST persists completed in the database', async () => {
@@ -340,7 +342,7 @@ describe('/api/todos database integration', () => {
             ];
 
             for (const [id, title] of fixtures) {
-                await pool.query(
+                await adminPool.query(
                     `
           INSERT INTO public.todos (
             id,
