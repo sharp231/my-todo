@@ -88,8 +88,9 @@ Vercel Productionのアプリ用`DATABASE_URL`には、`todo_app`のプール接
 7. Workflowを開始する
 8. `validate`ジョブが成功することを確認する
 9. `production-database`の承認を行う
-10. `Apply production migrations`が成功することを確認する
-11. `Verify production database`が成功することを確認する
+10. `Verify Todo application role before migration`が成功することを確認する
+11. `Apply production migrations`が成功することを確認する
+12. `Verify production database`が成功することを確認する
 
 ## 適用後確認
 
@@ -125,6 +126,69 @@ ORDER BY id;
 - [ ] Vercel Runtime Logsで、対象のProductionデプロイとmigration後の時間範囲を絞り、新たな5xxがないか確認した
 - [ ] ログの確認時刻・対象デプロイ・確認範囲・結果を記録した。対象時間のログを取得できなかった場合は確認不能として記録した
 - [ ] migration実行時刻、commit SHA、Workflow URLを記録した
+### RLS適用前の確認
+
+- [ ] RLS対応済みのアプリケーションがProductionで稼働している
+- [ ] 対象デプロイのcommit SHAを確認した
+- [ ] Todo操作時に認証済み利用者IDがトランザクション内で設定される
+- [ ] アプリ用DB接続がtodo_appを使用している
+- [ ] 管理用DB接続とアプリ用DB接続が同一DBを対象としている
+- [ ] todo_appがテーブル所有者および所有者ロールのメンバーではない
+- [ ] todo_appにSUPERUSER・BYPASSRLS権限が付与されていない
+- [ ] 必要なCRUD権限とシーケンス権限が付与されている
+- [ ] Neon検証環境で0003から0004への適用を確認した
+- [ ] Neon Pooler経由でRLS統合テストが成功している
+- [ ] 本番適用と復旧方法について承認を得た
+
+### RLSの適用順序
+
+1. RLS対応済みアプリケーションをProductionへデプロイする
+2. 認証済みユーザーのTodo操作を確認する
+3. マイグレーション前のアプリ用ロール権限検証を実行する
+4. 0004_enable-todo-row-securityを適用する
+5. RLS設定と所有者ポリシーを検証する
+6. アプリ用接続でRLSの実効状態を確認する
+7. 認証済みユーザーのTodo操作を再確認する
+
+旧アプリケーションはapp.user_idを設定しないため、
+RLSを先に有効化すると、Todoの取得や作成に影響する可能性がある。
+
+### RLS適用後の確認
+
+管理用接続で以下を確認する。
+
+- [ ] 0004_enable-todo-row-securityの適用履歴が1件存在する
+- [ ] public.todosのRLSが有効になっている
+- [ ] todos_owner_policyが存在する
+- [ ] ポリシーの対象ロールがtodo_appである
+- [ ] USINGとWITH CHECKが期待する所有者条件になっている
+- [ ] 意図しない追加ポリシーが存在しない
+
+アプリ用ロールのPooler接続で以下を実行する。
+
+```sql
+SELECT
+  current_database() AS database_name,
+  session_user AS login_role,
+  current_user AS effective_role,
+  row_security_active('public.todos'::regclass) AS rls_active;
+```
+
+期待する結果
+
+- database_name が tododb
+- login_role が todo_app
+- effective_role が todo_app
+- rls_active が true
+
+アプリケーションで以下を確認する。
+
+- [ ] 認証済みユーザーが自分のTodoを参照できる
+- [ ] 承認された確認用データで作成・更新・削除が成功する
+- [ ] 既存のTodoが正常に表示される
+- [ ] 認証・認可に関する新たなエラーが発生していない
+- [ ] DBの権限エラーが発生していない
+- [ ] 確認結果と実行日時を記録した
 
 ## migration失敗時の復旧
 
@@ -136,6 +200,27 @@ ORDER BY id;
 4. `DATABASE_URL`、SQL全文、実データをログやIssueへ記載しない
 5. Production DBを手動で修正しない
 6. baseline migrationへ`down`を実行しない
+
+### RLS適用後のアプリケーション復旧
+
+RLS適用後は、app.user_idの設定に対応している
+アプリケーションバージョンを復旧対象とする。
+
+RLS未対応のバージョンへ戻すと、
+Todoの取得・作成・更新・削除に影響する可能性がある。
+
+障害発生時は以下を確認する。
+
+1. 稼働中のアプリケーションのcommit SHA
+2. アプリ用DB接続のロール
+3. RLSの有効状態と所有者ポリシー
+4. 0004の適用履歴
+5. トランザクション内の利用者ID設定処理
+6. アプリケーションログとDBエラー
+
+RLSの無効化は利用者間のデータ分離に影響するため、
+影響範囲と代替の保護手段を確認し、
+明示的な承認を得てから実施する。
 
 ### migration stepが失敗した場合
 
