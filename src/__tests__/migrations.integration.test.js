@@ -140,7 +140,10 @@ describe('database migrations', () => {
             )::integer AS add_owner_count,
             count(*) FILTER (
                 WHERE name LIKE '%require-todo-user-id%'
-            )::integer AS require_owner_count
+            )::integer AS require_owner_count,
+            count(*) FILTER (
+                WHERE name = '0004_enable-todo-row-security'
+            )::integer AS row_security_count
         FROM public.schema_migrations
     `);
 
@@ -148,6 +151,7 @@ describe('database migrations', () => {
             baseline_count: 1,
             add_owner_count: 1,
             require_owner_count: 1,
+            row_security_count: 1,
         });
     });
 

@@ -24,22 +24,23 @@ describe('database pool config', () => {
             statement_timeout: 5_000,
         });
     });
-    test('uses TEST_DATABASE_URL in test', () => {
+    test('uses TEST_APP_DATABASE_URL in test', () => {
         const config = createPoolConfig({
             NODE_ENV: 'test',
             DATABASE_URL: PRODUCTION_URL,
-            TEST_DATABASE_URL: LOCAL_TEST_URL,
+            TEST_APP_DATABASE_URL: LOCAL_TEST_URL,
         });
-        expect(config.connectionString).toContain('todos_test');
+        expect(config.connectionString).toBe(LOCAL_TEST_URL);
         expect(config.max).toBe(2);
     });
-    test('does not fall back to DATABASE_URL in test', () => {
+    test('does not fall back to production or admin URLs in test', () => {
         expect(() =>
             createPoolConfig({
                 NODE_ENV: 'test',
                 DATABASE_URL: PRODUCTION_URL,
+                TEST_DATABASE_URL: LOCAL_TEST_URL,
             })
-        ).toThrow('TEST_DATABASE_URL is required');
+        ).toThrow('TEST_APP_DATABASE_URL is required');
     });
     test('rejects insecure production SSL mode', () => {
         expect(() =>

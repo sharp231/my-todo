@@ -6,13 +6,15 @@ import {
   vi,
 } from 'vitest';
 
-const { queryMock } = vi.hoisted(() => ({
+const { connectMock, queryMock, releaseMock } = vi.hoisted(() => ({
+  connectMock: vi.fn(),
   queryMock: vi.fn(),
+  releaseMock: vi.fn(),
 }));
 
 vi.mock('../lib/db', () => ({
   default: {
-    query: queryMock,
+    connect: connectMock,
   },
 }));
 
@@ -27,6 +29,10 @@ const LARGE_TODO_ID = '9007199254740993';
 describe('todo query security', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    connectMock.mockResolvedValue({
+      query: queryMock,
+      release: releaseMock,
+    });
   });
 
   test.each([
@@ -58,6 +64,7 @@ describe('todo query security', () => {
         'Unsupported todo update field',
       );
 
+      expect(connectMock).not.toHaveBeenCalled();
       expect(queryMock).not.toHaveBeenCalled();
     },
   );
@@ -79,6 +86,7 @@ describe('todo query security', () => {
         'Todo update fields must be an object',
       );
 
+      expect(connectMock).not.toHaveBeenCalled();
       expect(queryMock).not.toHaveBeenCalled();
     },
   );
@@ -97,6 +105,7 @@ describe('todo query security', () => {
         ),
       ).rejects.toThrow('No fields to update');
 
+      expect(connectMock).not.toHaveBeenCalled();
       expect(queryMock).not.toHaveBeenCalled();
     },
   );
@@ -126,9 +135,18 @@ describe('todo query security', () => {
       );
 
       expect(result).toEqual(updatedTodo);
-      expect(queryMock).toHaveBeenCalledTimes(1);
+      expect(connectMock).toHaveBeenCalledTimes(1);
+      expect(queryMock).toHaveBeenCalledTimes(4);
+      expect(queryMock).toHaveBeenNthCalledWith(1, 'BEGIN');
+      expect(queryMock).toHaveBeenNthCalledWith(
+        2,
+        "SELECT set_config('app.user_id', $1, true)",
+        [TEST_USER_ID],
+      );
+      expect(queryMock).toHaveBeenNthCalledWith(4, 'COMMIT');
+      expect(releaseMock).toHaveBeenCalledExactlyOnceWith(false);
 
-      const [sql, values] = queryMock.mock.calls[0];
+      const [sql, values] = queryMock.mock.calls[2];
       const normalizedSql = sql
         .replace(/\s+/g, ' ')
         .trim();
@@ -185,10 +203,27 @@ describe('todo query security', () => {
       );
 
       expect(deletedCount).toBe(1);
-      expect(queryMock).toHaveBeenCalledExactlyOnceWith(
+      expect(queryMock).toHaveBeenCalledTimes(4);
+      expect(queryMock).toHaveBeenNthCalledWith(
+        3,
         'DELETE FROM public.todos WHERE user_id = $1 AND id = $2',
         [TEST_USER_ID, LARGE_TODO_ID],
       );
     },
   );
+
+  test('rolls back and releases the client when the Todo query fails', async () => {
+    const error = new Error('Todo query failed');
+    queryMock
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce({});
+
+    await expect(deleteTodo(TEST_USER_ID, LARGE_TODO_ID)).rejects.toBe(error);
+
+    expect(queryMock).toHaveBeenCalledTimes(4);
+    expect(queryMock).toHaveBeenNthCalledWith(4, 'ROLLBACK');
+    expect(releaseMock).toHaveBeenCalledExactlyOnceWith(false);
+  });
 });

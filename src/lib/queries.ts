@@ -1,4 +1,5 @@
 import pool from './db';
+import type { PoolClient } from 'pg';
 import type {
   TodoId,
   TodoPriority,
@@ -29,12 +30,55 @@ const TODO_RESULT_COLUMNS = `
   updated_at
 `;
 
+async function withTodoTransaction<T>(
+  userId: string,
+  operation: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  let discardConnection = true;
+
+  try {
+    await client.query('BEGIN');
+
+    let result: T;
+    try {
+      await client.query("SELECT set_config('app.user_id', $1, true)", [
+        userId,
+      ]);
+      result = await operation(client);
+    } catch (error) {
+      try {
+        await client.query('ROLLBACK');
+        discardConnection = false;
+      } catch (rollbackError) {
+        throw new AggregateError(
+          [error, rollbackError],
+          'Todo transaction rollback failed',
+        );
+      }
+      throw error;
+    }
+
+    await client.query('COMMIT');
+    discardConnection = false;
+    return result;
+  } finally {
+    client.release(discardConnection);
+  }
+}
+
 // Todoリストを取得
 export const getTodos = async (userId: string): Promise<TodoRecord[]> => {
-  const result = await pool.query<TodoRecord>(
-    `SELECT ${TODO_RESULT_COLUMNS}  FROM public.todos WHERE user_id = $1 ORDER BY created_at DESC`,
-    [userId],
+  const result = await withTodoTransaction(userId, (client) =>
+    client.query<TodoRecord>(
+      `SELECT ${TODO_RESULT_COLUMNS}
+       FROM public.todos
+       WHERE user_id = $1
+       ORDER BY created_at DESC`,
+      [userId],
+    ),
   );
+
   return result.rows;
 };
 
@@ -46,9 +90,13 @@ export const addTodo = async (
   priority: TodoPriority,
   completed: boolean,
 ): Promise<TodoRecord> => {
-  const result = await pool.query<TodoRecord>(
-    `INSERT INTO public.todos (user_id,title, date, priority,completed) VALUES ($1, $2, $3, $4, $5) RETURNING ${TODO_RESULT_COLUMNS} `,
-    [userId, title, date, priority, completed],
+  const result = await withTodoTransaction(userId, (client) =>
+    client.query<TodoRecord>(
+      `INSERT INTO public.todos (user_id, title, date, priority, completed)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING ${TODO_RESULT_COLUMNS}`,
+      [userId, title, date, priority, completed],
+    ),
   );
   return result.rows[0];
 };
@@ -58,9 +106,11 @@ export const deleteTodo = async (
   userId: string,
   id: TodoId,
 ): Promise<number> => {
-  const result = await pool.query(
-    'DELETE FROM public.todos WHERE user_id = $1 AND id = $2',
-    [userId, id],
+  const result = await withTodoTransaction(userId, (client) =>
+    client.query(
+      'DELETE FROM public.todos WHERE user_id = $1 AND id = $2',
+      [userId, id],
+    ),
   );
 
   return result.rowCount ?? 0; // 削除された行数を返す
@@ -75,8 +125,8 @@ export const updateTodo = async (
   if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
     throw new TypeError('Todo update fields must be an object');
   }
-  const updates = [];
-  const values = [];
+  const updates: string[] = [];
+  const values: (string | boolean)[] = [];
 
   // 更新するフィールドを動的に構築
   for (const field of Object.keys(fields)) {
@@ -106,15 +156,17 @@ export const updateTodo = async (
   values.push(id);
   const idPlaceholder = `$${values.length}`;
 
-  const result = await pool.query<TodoRecord>(
-    `
-    UPDATE public.todos
-    SET ${updates.join(', ')}
-    WHERE user_id = ${userIdPlaceholder}
-       AND id =${idPlaceholder}
-    RETURNING ${TODO_RESULT_COLUMNS}
-    `,
-    values,
+  const result = await withTodoTransaction(userId, (client) =>
+    client.query<TodoRecord>(
+      `
+      UPDATE public.todos
+      SET ${updates.join(', ')}
+      WHERE user_id = ${userIdPlaceholder}
+        AND id = ${idPlaceholder}
+      RETURNING ${TODO_RESULT_COLUMNS}
+      `,
+      values,
+    ),
   );
   return result.rows[0]; // 更新後のTodoを返す
 };

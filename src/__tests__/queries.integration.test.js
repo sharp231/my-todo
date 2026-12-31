@@ -6,6 +6,7 @@ import {
   test,
 } from 'vitest';
 
+import dbUtils from '../../scripts/db-utils.js';
 import pool from '../lib/db';
 import {
   addTodo,
@@ -14,18 +15,20 @@ import {
   updateTodo,
 } from '../lib/queries';
 
+const adminPool = dbUtils.createPool();
+
 const TEST_USER_ID = 'user_test_123';
 const OTHER_USER_ID = 'user_test_456';
 
 describe('todo queries', () => {
   beforeEach(async () => {
-    await pool.query(
+    await adminPool.query(
       'TRUNCATE TABLE public.todos RESTART IDENTITY'
     );
   });
 
   afterAll(async () => {
-    await pool.end();
+    await Promise.all([pool.end(), adminPool.end()]);
   });
 
   test('adds and returns a todo with completed', async () => {
@@ -69,7 +72,7 @@ describe('todo queries', () => {
     );
 
     // 固定時間のsleepに依存せず、順序を決定的にする。
-    await pool.query(
+    await adminPool.query(
       `
         UPDATE public.todos
         SET created_at = $1
@@ -78,7 +81,7 @@ describe('todo queries', () => {
       ['2026-01-01T00:00:00.000Z', olderTodo.id]
     );
 
-    await pool.query(
+    await adminPool.query(
       `
         UPDATE public.todos
         SET created_at = $1

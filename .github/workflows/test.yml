@@ -61,7 +61,39 @@ jobs:
             psql -X -v ON_ERROR_STOP=1 -U postgres -d my_todo_test \
             < scripts/sql/init-test-database.sql
 
-      - name: Run database migration tests
+      - name: Create test application role
+        env:
+          CI_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test_app_password="$(openssl rand -hex 24)"
+          printf '::add-mask::%s\n' "$test_app_password"
+          docker exec -i "$CI_POSTGRES_CONTAINER" \
+            psql -X -v ON_ERROR_STOP=1 -v app_password="$test_app_password" -U postgres -d my_todo_test <<'SQL'
+          CREATE ROLE todo_app LOGIN PASSWORD :'app_password';
+          GRANT CONNECT ON DATABASE my_todo_test TO todo_app;
+          GRANT USAGE ON SCHEMA public, test_support TO todo_app;
+          GRANT SELECT ON test_support.database_identity TO todo_app;
+          SQL
+          printf 'TEST_APP_DATABASE_URL=postgresql://todo_app:%s@127.0.0.1:5432/my_todo_test?sslmode=disable\n' \
+            "$test_app_password" >> "$GITHUB_ENV"
+
+      - name: Apply test database migrations
+        run: yarn db:migrate:test
+
+      - name: Grant test application Todo privileges
+        env:
+          CI_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$CI_POSTGRES_CONTAINER" \
+            psql -X -v ON_ERROR_STOP=1 -U postgres -d my_todo_test <<'SQL'
+          GRANT SELECT, DELETE ON public.todos TO todo_app;
+          GRANT INSERT (user_id, title, date, priority, completed),
+                UPDATE (title, date, priority, completed) ON public.todos TO todo_app;
+          GRANT USAGE ON SEQUENCE public.todos_id_seq TO todo_app;
+          SQL
+
+      - name: Run database integration tests
         run: yarn test:db
 
       - name: Run Linter
