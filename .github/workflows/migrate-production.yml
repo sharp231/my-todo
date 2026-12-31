@@ -58,6 +58,9 @@ jobs:
       - name: Install dependencies
         run: yarn install --frozen-lockfile
 
+      - name: Verify Todo application role before migration
+        run: yarn db:verify:production --preflight-todo-rls
+
       - name: Apply production migrations
         run: yarn db:migrate:production
 
