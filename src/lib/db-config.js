@@ -31,7 +31,7 @@ const validateNodeEnv = (nodeEnv) => {
 };
 
 const getDatabaseUrlVariableName = (nodeEnv) =>
-	nodeEnv === "test" ? "TEST_DATABASE_URL" : "DATABASE_URL";
+	nodeEnv === "test" ? "TEST_APP_DATABASE_URL" : "DATABASE_URL";
 
 const parseDatabaseUrl = (value, variableName) => {
 	if (typeof value !== "string" || value.trim() === "") {

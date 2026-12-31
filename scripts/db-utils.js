@@ -73,6 +73,18 @@ function validateEnv(env = process.env) {
 	return testDatabaseUrl.toString();
 }
 
+function validateTestDatabaseTargets(env = process.env) {
+	const adminUrl = new URL(validateEnv(env));
+	const appUrl = parseDatabaseUrl(
+		env.TEST_APP_DATABASE_URL,
+		"TEST_APP_DATABASE_URL",
+	);
+
+	if (!targetsSameDatabase(adminUrl, appUrl)) {
+		throw new Error("Test admin and app URLs must target the same database");
+	}
+}
+
 const { assertTestDatabase } = require("../src/lib/test-db-guard.cjs");
 // 検証済みのテストDB URLだけを使ってPoolを作成する
 function createPool(env = process.env) {
@@ -104,4 +116,5 @@ module.exports = {
 	validateEnv,
 	createPool,
 	executeTransaction,
+	validateTestDatabaseTargets,
 };
