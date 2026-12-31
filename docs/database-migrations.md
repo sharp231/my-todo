@@ -36,7 +36,9 @@ productionとtestは、同じmigrationファイルを使用する。
 - [ ] 子ブランチでmigrationが成功した
 - [ ] 子ブランチでschema検証が成功した
 - [ ] migration実行時刻と対象commit SHAを記録した
-- [ ] Neonのhistory windowを確認した
+- [ ] 対象のNeonプロジェクトとProductionブランチの現在のhistory windowを確認し、実行記録に残した
+- [ ] migration直前の復旧候補時刻とタイムゾーンを記録し、その時刻が復旧可能範囲に入ることを確認した
+- [ ] 検証用・復旧確認用ブランチへのアクセスを作業担当者に限定した
 
 ## データ件数の記録
 
@@ -118,8 +120,10 @@ ORDER BY id;
 - [ ] 最大IDが予期せず小さくなっていない
 - [ ] `Verify production database`が成功している
 - [ ] Productionの`/api/health/db`が`200 OK`を返す
-- [ ] Productionの`/api/todos`が`200 OK`を返す
-- [ ] Vercel Runtime Logsに新しい5xxがない
+- [ ] 認証済みユーザーによるProductionの`GET /api/todos`が`200 OK`を返す
+- [ ] 未認証の`GET /api/todos`が`401 Unauthorized`を返す
+- [ ] Vercel Runtime Logsで、対象のProductionデプロイとmigration後の時間範囲を絞り、新たな5xxがないか確認した
+- [ ] ログの確認時刻・対象デプロイ・確認範囲・結果を記録した。対象時間のログを取得できなかった場合は確認不能として記録した
 - [ ] migration実行時刻、commit SHA、Workflow URLを記録した
 
 ## migration失敗時の復旧
@@ -170,13 +174,9 @@ migrationとschema検証を最初からやり直す。
 
 この場合、schema変更はcommit済みの可能性がある。
 
-1. Workflowを再実行しない
-2. `down`を実行しない
-3. Productionのmigration履歴を確認する
-4. NeonのRestore画面を開く
-5. migration直前時刻から復旧確認用ブランチを作成する
-6. 復旧確認用ブランチで件数、schema、migration履歴を確認する
-7. forward migrationとProduction restoreのどちらを採用するか判断する
+1. Workflowの失敗したstep、対象commit SHA、実行時刻を記録し、Productionのmigration履歴を確認する
+2. [Neonで復旧確認用ブランチを作成する](#neonで復旧確認用ブランチを作成する) の手順で、migration直前の状態を作成し、件数・最大ID・schema・migration履歴を照合する
+3. 照合結果と利用者への影響を基に、forward migrationまたはProduction restoreを判断する
 
 可能な場合は、既存のProductionを巻き戻すより、
 新しいforward migrationで修正する。
@@ -186,13 +186,13 @@ Production restoreは、復元時刻より後の書き込みを失う可能性�
 
 ### Neonで復旧確認用ブランチを作成する
 
-1. Neon Consoleで対象プロジェクトを開く
-2. `Restore`または`Branches`を開く
-3. migration直前の日時を選択する
-4. Productionを直接restoreせず、新しいブランチとして作成する
-5. Databaseに`tododb`を選択する
-6. データ件数とschemaを確認する
-7. 復旧内容が正しいことを確認してから最終判断する
+1. Neon Consoleで対象プロジェクトとProductionブランチを確認する
+2. 復旧候補時刻とタイムゾーンを確認し、その時刻が現在のhistory window内にあることを確認する
+3. Productionブランチの指定時刻を起点に、復旧確認用の新しいブランチを作成する
+4. 復旧確認用ブランチへのアクセスを作業担当者に限定し、接続情報を通常の開発・Preview環境に配布しない
+5. 接続先が復旧確認用ブランチの`tododb`であることを確認する
+6. Todoの件数・最大ID、schema、`public.schema_migrations`を適用前の記録と照合する
+7. 照合結果と復旧判断を実行記録に残す。Productionを復元する場合は、影響範囲と復元時刻を確認し、既存の承認手順に従う
 
 ## 実行記録
 
@@ -207,3 +207,9 @@ Production restoreは、復元時刻より後の書き込みを失う可能性�
 - schema verification結果:
 - Vercelヘルスチェック結果:
 - 復旧判断:
+- Neonの対象プロジェクト・ブランチ:
+- 実行前に確認したhistory window:
+- 復旧候補時刻・タイムゾーン:
+- 復旧確認用ブランチ・アクセス確認結果:
+- 復旧確認結果（件数・最大ID・schema・migration履歴）:
+- Vercel Runtime Logsの確認時刻・対象デプロイ・確認範囲・結果:
