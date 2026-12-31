@@ -7,6 +7,7 @@ import {
 } from 'vitest';
 
 import dbUtils from '../../scripts/db-utils.js';
+import productionDbVerifier from '../../scripts/verify-production-db.js';
 import setupTestDatabase
     from '../../scripts/setup-test-db.js';
 
@@ -24,6 +25,17 @@ describe('database migrations', () => {
     afterAll(async () => {
         await pool.end();
     });
+    test('accepts the Todo application role privileges', async () => {
+    await expect(
+        productionDbVerifier.verifyTodoAppRole(pool)
+    ).resolves.toBeUndefined();
+});
+
+        test('accepts the applied Todo row security policy', async () => {
+    await expect(
+        productionDbVerifier.verifyTodoRowSecurity(pool)
+    ).resolves.toBeUndefined();
+});
 
     test('creates the canonical todos columns', async () => {
         const result = await pool.query(`
